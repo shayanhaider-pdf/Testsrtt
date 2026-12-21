@@ -1,48 +1,9 @@
-export type CategoryKey = "writing" | "webdev" | "code" | "reasoning";
+import { ARENA_CATEGORIES, ARENA_CATEGORY_BY_ID, type ArenaCategoryDefinition, type ArenaModality } from "../shared/arenaCategories";
 
-type ArenaCategoryConfig = {
-  label: string;
-  description: string;
-  arenaCategory: string;
-  datasetConfig: string;
-  leaderboardUrl: string;
-  sourceLabel: string;
-};
+export type CategoryKey = string;
+export type ArenaCategoryConfig = ArenaCategoryDefinition;
 
-export const CATEGORY_CONFIG: Record<CategoryKey, ArenaCategoryConfig> = {
-  writing: {
-    label: "Writing",
-    description: "Creative writing, stories, and expressive text",
-    arenaCategory: "creative_writing",
-    datasetConfig: "text",
-    leaderboardUrl: "https://arena.ai/leaderboard/chat/text/creative-writing",
-    sourceLabel: "Text Arena · Creative Writing",
-  },
-  webdev: {
-    label: "Web development",
-    description: "Building and shipping web apps",
-    arenaCategory: "overall",
-    datasetConfig: "webdev",
-    leaderboardUrl: "https://arena.ai/leaderboard/code/webdev",
-    sourceLabel: "WebDev Arena",
-  },
-  code: {
-    label: "Code",
-    description: "Programming prompts and coding help",
-    arenaCategory: "coding",
-    datasetConfig: "text",
-    leaderboardUrl: "https://arena.ai/leaderboard/chat/text/coding",
-    sourceLabel: "Text Arena · Coding",
-  },
-  reasoning: {
-    label: "Reasoning",
-    description: "Math problems and quantitative reasoning",
-    arenaCategory: "math",
-    datasetConfig: "text",
-    leaderboardUrl: "https://arena.ai/leaderboard/chat/text/math",
-    sourceLabel: "Text Arena · Math",
-  },
-};
+export const CATEGORY_CONFIG: Record<string, ArenaCategoryConfig> = ARENA_CATEGORY_BY_ID;
 
 export type ArenaRow = {
   model_name: string;
@@ -59,7 +20,7 @@ type ProviderModel = {
   id: string;
   name: string;
   description?: string;
-  pricing?: { prompt?: string | number; completion?: string | number };
+  pricing?: Record<string, string | number | undefined>;
   architecture?: { input_modalities?: string[]; output_modalities?: string[] };
 };
 
@@ -190,19 +151,47 @@ export function normalizeModelName(value: string): string {
     .replace(/[^a-z0-9]+/g, "");
 }
 
-function isZeroPrice(model: ProviderModel): boolean {
-  const prompt = Number(model.pricing?.prompt);
-  const completion = Number(model.pricing?.completion);
-  const acceptsText = model.architecture?.input_modalities?.includes("text") ?? false;
-  const returnsText = model.architecture?.output_modalities?.includes("text") ?? false;
-  return Number.isFinite(prompt) && Number.isFinite(completion) && prompt === 0 && completion === 0 && acceptsText && returnsText && model.id !== "openrouter/free";
+function hasExplicitZero(pricing: ProviderModel["pricing"], field: string): boolean {
+  if (!pricing || !Object.prototype.hasOwnProperty.call(pricing, field)) return false;
+  const value = Number(pricing[field]);
+  return Number.isFinite(value) && value === 0;
 }
 
-export function selectPicks(rows: ArenaRow[], providerModels: ProviderModel[]) {
+function matchesFreeRoute(model: ProviderModel, category: Pick<ArenaCategoryDefinition,
+  "inputModalities" | "outputModalities" | "requiredZeroPriceFields" | "optionalZeroPriceFields">): boolean {
+  if (model.id === "openrouter/free") return false;
+  if (!hasExplicitZero(model.pricing, "prompt") || !hasExplicitZero(model.pricing, "completion")) return false;
+
+  const input = model.architecture?.input_modalities ?? [];
+  const output = model.architecture?.output_modalities ?? [];
+  if (!category.inputModalities.every((modality) => input.includes(modality))) return false;
+  if (!category.outputModalities.every((modality) => output.includes(modality))) return false;
+  if (!category.requiredZeroPriceFields.every((field) => hasExplicitZero(model.pricing, field))) return false;
+
+  for (const field of category.optionalZeroPriceFields) {
+    if (model.pricing && Object.prototype.hasOwnProperty.call(model.pricing, field)) {
+      const price = Number(model.pricing[field]);
+      if (!Number.isFinite(price) || price !== 0) return false;
+    }
+  }
+  return true;
+}
+
+export function selectPicks(
+  rows: ArenaRow[],
+  providerModels: ProviderModel[],
+  category?: Pick<ArenaCategoryDefinition, "inputModalities" | "outputModalities" | "requiredZeroPriceFields" | "optionalZeroPriceFields">,
+) {
+  const profile = category ?? {
+    inputModalities: ["text"] as ArenaModality[],
+    outputModalities: ["text"] as ArenaModality[],
+    requiredZeroPriceFields: [],
+    optionalZeroPriceFields: [],
+  };
   const rankedRows = [...rows].sort((a, b) => a.rank - b.rank);
   const topModels = rankedRows.slice(0, 2).map(toRecommendation);
   const topNames = new Set(topModels.map((model) => normalizeModelName(model.name)));
-  const freeModels = providerModels.filter(isZeroPrice);
+  const freeModels = providerModels.filter((model) => matchesFreeRoute(model, profile));
   const priceMap = new Map(freeModels.map((model) => [normalizeModelName(model.name), model]));
 
   let freePick: ArenaCategoryResponse["freePick"] = null;
@@ -237,7 +226,7 @@ function toRecommendation(row: ArenaRow): Recommendation {
 let providerCache: { models: ProviderModel[]; checkedAt: string; expiresAt: number } | null = null;
 let providerRequest: Promise<{ models: ProviderModel[]; checkedAt: string; expiresAt: number }> | null = null;
 
-async function readZeroPricedTextModels(forceRefresh: boolean) {
+async function readProviderModels(forceRefresh: boolean) {
   if (!forceRefresh && providerCache && Date.now() < providerCache.expiresAt) return providerCache;
   if (providerRequest) return providerRequest;
   providerRequest = (async () => {
@@ -245,7 +234,7 @@ async function readZeroPricedTextModels(forceRefresh: boolean) {
     if (!Array.isArray(result.data)) throw new Error("OpenRouter did not return a model catalog");
     const checkedAt = new Date().toISOString();
     const value = {
-      models: result.data.filter(isZeroPrice),
+      models: result.data,
       checkedAt,
       expiresAt: Date.now() + 10 * 60 * 1000,
     };
@@ -263,18 +252,20 @@ const resultCache = new Map<CategoryKey, { expiresAt: number; value: ArenaCatego
 const resultRequests = new Map<CategoryKey, Promise<ArenaCategoryResponse>>();
 
 export async function getArenaCategoryData(category: CategoryKey, forceRefresh = false): Promise<ArenaCategoryResponse> {
+  const config = CATEGORY_CONFIG[category];
+  if (!config) throw new Error("Unknown Arena category");
+
   const cached = resultCache.get(category);
   if (!forceRefresh && cached && Date.now() < cached.expiresAt) return cached.value;
   const existing = resultRequests.get(category);
   if (existing) return existing;
 
-  const config = CATEGORY_CONFIG[category];
   const request = (async () => {
     const [rows, provider] = await Promise.all([
       readArenaCategory(config.datasetConfig, config.arenaCategory),
-      readZeroPricedTextModels(forceRefresh),
+      readProviderModels(forceRefresh),
     ]);
-    const { topModels, freePick } = selectPicks(rows, provider.models);
+    const { topModels, freePick } = selectPicks(rows, provider.models, config);
     const checkedAt = new Date().toISOString();
     const value: ArenaCategoryResponse = {
       category,
@@ -288,7 +279,7 @@ export async function getArenaCategoryData(category: CategoryKey, forceRefresh =
       topModels,
       freePick,
       freeStatus: freePick ? "verified" : "unavailable",
-      freeNote: "Free means the model currently has $0 prompt and completion token pricing on OpenRouter; provider rate limits or availability rules may apply.",
+      freeNote: "Free means the model route has exactly $0 prompt and completion pricing on OpenRouter, supports this Arena category's input/output modalities, and has no charged modality-specific prices required for that route. Provider limits and availability rules may still apply.",
     };
     resultCache.set(category, { value, expiresAt: Date.now() + 5 * 60 * 1000 });
     return value;
@@ -302,5 +293,5 @@ export async function getArenaCategoryData(category: CategoryKey, forceRefresh =
 }
 
 export function isCategoryKey(value: string): value is CategoryKey {
-  return Object.prototype.hasOwnProperty.call(CATEGORY_CONFIG, value);
+  return Object.prototype.hasOwnProperty.call(ARENA_CATEGORY_BY_ID, value);
 }

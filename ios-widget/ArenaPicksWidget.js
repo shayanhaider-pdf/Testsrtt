@@ -1,32 +1,83 @@
 // Arena Picks — Scriptable Home Screen widget
-// Category parameter: writing | webdev | code | reasoning
+// Parameter: <dataset-config>__<category-slug>; the app shows the exact parameter for each selection.
 // Data: Arena's official Hugging Face leaderboard dataset + OpenRouter's public model catalog.
 
-const CATEGORIES = {
-  writing: {
-    label: "Writing",
-    dataConfig: "text",
-    arenaCategory: "creative_writing",
-    arenaUrl: "https://arena.ai/leaderboard/chat/text/creative-writing",
-  },
-  webdev: {
-    label: "Web dev",
-    dataConfig: "webdev",
-    arenaCategory: "overall",
-    arenaUrl: "https://arena.ai/leaderboard/code/webdev",
-  },
-  code: {
-    label: "Code",
-    dataConfig: "text",
-    arenaCategory: "coding",
-    arenaUrl: "https://arena.ai/leaderboard/chat/text/coding",
-  },
-  reasoning: {
-    label: "Reasoning",
-    dataConfig: "text",
-    arenaCategory: "math",
-    arenaUrl: "https://arena.ai/leaderboard/chat/text/math",
-  },
+const BOARDS = {
+  text: { label: "Text Arena", baseUrl: "https://arena.ai/leaderboard/chat/text", input: ["text"], output: ["text"], categoryPaths: true },
+  vision: { label: "Vision Arena", baseUrl: "https://arena.ai/leaderboard/chat/vision", input: ["text", "image"], output: ["text"], optionalZeroPrice: ["image"], categoryPaths: true },
+  webdev: { label: "WebDev Arena", baseUrl: "https://arena.ai/leaderboard/code/webdev", input: ["text"], output: ["text"] },
+  search: { label: "Search Arena", baseUrl: "https://arena.ai/leaderboard/chat/search", input: ["text"], output: ["text"], requiredZeroPrice: ["web_search"] },
+  document: { label: "Document Arena", baseUrl: "https://arena.ai/leaderboard/chat/document", input: ["text", "file"], output: ["text"], optionalZeroPrice: ["image"] },
+  text_to_image: { label: "Text-to-Image Arena", baseUrl: "https://arena.ai/leaderboard/image/text-to-image", input: ["text"], output: ["image"], requiredZeroPrice: ["image_output"], optionalZeroPrice: ["image"], categoryPaths: true },
+  image_edit: { label: "Image Edit Arena", baseUrl: "https://arena.ai/leaderboard/image/image-edit/single-image", input: ["text", "image"], output: ["image"], requiredZeroPrice: ["image_output"], optionalZeroPrice: ["image"] },
+  text_to_video: { label: "Text-to-Video Arena", baseUrl: "https://arena.ai/leaderboard/video/text-to-video", input: ["text"], output: ["video"], requiredZeroPrice: ["video_output"], optionalZeroPrice: ["video", "video_output"] },
+  image_to_video: { label: "Image-to-Video Arena", baseUrl: "https://arena.ai/leaderboard/video/image-to-video", input: ["text", "image"], output: ["video"], requiredZeroPrice: ["video_output"], optionalZeroPrice: ["image", "video", "video_output"] },
+  video_edit: { label: "Video Edit Arena", baseUrl: "https://arena.ai/leaderboard/video/video-edit", input: ["text", "video"], output: ["video"], requiredZeroPrice: ["video_output"], optionalZeroPrice: ["video", "video_output"] },
+  agent: { label: "Agent Arena · Aggregate", baseUrl: "https://arena.ai/leaderboard/agent", input: ["text"], output: ["text"] },
+  agent_capability: { label: "Agent Arena · Capability", baseUrl: "https://arena.ai/leaderboard/agent", input: ["text"], output: ["text"] },
+  agent_task_outcome: { label: "Agent Arena · Task Outcome", baseUrl: "https://arena.ai/leaderboard/agent/task-feedback", input: ["text"], output: ["text"] },
+  agent_steerability: { label: "Agent Arena · Steering", baseUrl: "https://arena.ai/leaderboard/agent/steerability", input: ["text"], output: ["text"] },
+  agent_tool_efficiency: { label: "Agent Arena · Tool Use", baseUrl: "https://arena.ai/leaderboard/agent/tool-efficiency", input: ["text"], output: ["text"] },
+  agent_bash_reliability: { label: "Agent Arena · Safety & Reliability", baseUrl: "https://arena.ai/leaderboard/agent/safety", input: ["text"], output: ["text"] },
+  agent_praise_complaint: { label: "Agent Arena · Alignment", baseUrl: "https://arena.ai/leaderboard/agent/alignment", input: ["text"], output: ["text"] },
+  agent_tool_hallucination: { label: "Agent Arena · Tool Hallucination", baseUrl: "https://arena.ai/leaderboard/agent/tool-efficiency", input: ["text"], output: ["text"] },
+};
+
+const LEGACY_PARAMETERS = {
+  writing: "text__creative_writing",
+  webdev: "webdev__overall",
+  code: "text__coding",
+  reasoning: "text__math",
+};
+
+const LABELS = {
+  "text:creative_writing": "Writing",
+  "text:coding": "Code",
+  "text:math": "Reasoning",
+  "text:instruction_following": "Instruction following",
+  "text:multi_turn": "Multi-turn",
+  "text:hard_prompts": "Hard prompts",
+  "text:hard_prompts_english": "Hard prompts (English)",
+  "text:longer_query": "Longer query",
+  "text:non_english": "Non-English",
+  "text:exclude_ties": "Ties excluded",
+  "vision:creative_writing_vision": "Creative writing (vision)",
+  "webdev:overall": "Web development",
+  "webdev:webdev": "Web development tasks",
+  "webdev:image_to_webdev": "Image-to-WebDev",
+  "webdev:webdev-html": "WebDev · HTML",
+  "webdev:webdev-react": "WebDev · React",
+  "text_to_image:overall": "Text-to-Image",
+  "image_edit:overall": "Single image edit",
+  "image_edit:multi_image_edit": "Multi-image edit",
+  "image_edit:multi_image_edit_agentic": "Multi-image edit · Agentic",
+  "agent_capability:overall": "Capability Index",
+  "agent_capability:chat": "Chat Index",
+  "agent_capability:code": "Coding Index",
+  "agent_capability:work": "Work Index",
+  "agent_task_outcome:overall": "Task Outcome",
+  "agent_tool_efficiency:overall": "Tool Use",
+  "agent_steerability:overall": "Steering",
+  "agent_bash_reliability:overall": "Safety & reliability",
+  "agent_praise_complaint:overall": "Alignment",
+  "agent_tool_hallucination:overall": "Tool hallucination",
+};
+
+const SPECIAL_URLS = {
+  "webdev:image_to_webdev": "https://arena.ai/leaderboard/code/image-to-webdev",
+  "image_edit:overall": "https://arena.ai/leaderboard/image/image-edit/single-image",
+  "image_edit:multi_image_edit": "https://arena.ai/leaderboard/image/image-edit/multi-image",
+  "image_edit:multi_image_edit_agentic": "https://arena.ai/leaderboard/image/image-edit/multi-image",
+  "agent_capability:chat": "https://arena.ai/leaderboard/agent/chat",
+  "agent_capability:code": "https://arena.ai/leaderboard/agent/code",
+  "agent_capability:work": "https://arena.ai/leaderboard/agent/work",
+  "agent_task_outcome:chat": "https://arena.ai/leaderboard/agent/task-feedback?category=chat",
+  "agent_task_outcome:code": "https://arena.ai/leaderboard/agent/task-feedback?category=code",
+  "agent_task_outcome:work": "https://arena.ai/leaderboard/agent/task-feedback?category=work",
+  "agent_tool_efficiency:chat": "https://arena.ai/leaderboard/agent/tool-efficiency?category=chat",
+  "agent_tool_efficiency:code": "https://arena.ai/leaderboard/agent/tool-efficiency?category=code",
+  "agent_tool_efficiency:work": "https://arena.ai/leaderboard/agent/tool-efficiency?category=work",
+  "agent_tool_hallucination:overall": "https://arena.ai/leaderboard/agent",
 };
 
 const DATASET = "lmarena-ai/leaderboard-dataset";
@@ -43,6 +94,40 @@ const palette = {
   white: new Color("#fffefa"),
   line: new Color("#e7e7dd"),
 };
+
+function titleCase(value) {
+  return value.split(/[_-]+/).filter(Boolean).map(word => word.length <= 3 ? word.toUpperCase() : word[0].toUpperCase() + word.slice(1)).join(" ");
+}
+
+function makeCategoryUrl(config, slug, board) {
+  const special = SPECIAL_URLS[`${config}:${slug}`];
+  if (special) return special;
+  if (board.categoryPaths && slug !== "overall" && slug !== "exclude_ties") return `${board.baseUrl}/${slug.replace(/_/g, "-")}`;
+  return board.baseUrl;
+}
+
+function resolveCategory(rawParameter) {
+  let parameter = String(rawParameter || "writing").trim().toLowerCase();
+  parameter = LEGACY_PARAMETERS[parameter] || parameter;
+  const delimiter = parameter.indexOf("__");
+  if (delimiter < 1) parameter = "text__creative_writing";
+  const configName = parameter.slice(0, parameter.indexOf("__"));
+  const categoryName = parameter.slice(parameter.indexOf("__") + 2);
+  const board = BOARDS[configName];
+  if (!board || !categoryName) return resolveCategory("writing");
+  const label = LABELS[`${configName}:${categoryName}`] || (categoryName === "overall" ? board.label : titleCase(categoryName));
+  return {
+    label,
+    boardLabel: board.label,
+    dataConfig: configName,
+    arenaCategory: categoryName,
+    arenaUrl: makeCategoryUrl(configName, categoryName, board),
+    inputModalities: board.input,
+    outputModalities: board.output,
+    requiredZeroPriceFields: board.requiredZeroPrice || [],
+    optionalZeroPriceFields: board.optionalZeroPrice || [],
+  };
+}
 
 function normalizedName(value) {
   return value
@@ -121,27 +206,39 @@ async function findCategoryRows(configName, categoryName) {
   return rows.sort((a, b) => Number(a.rank) - Number(b.rank));
 }
 
-async function getFreeTextModels() {
+function isZeroPriceForCategory(model, category) {
+  const prompt = Number(model.pricing?.prompt);
+  const completion = Number(model.pricing?.completion);
+  if (model.id === "openrouter/free" || prompt !== 0 || completion !== 0) return false;
+  const inputs = model.architecture?.input_modalities || [];
+  const outputs = model.architecture?.output_modalities || [];
+  if (!category.inputModalities.every(modality => inputs.includes(modality))) return false;
+  if (!category.outputModalities.every(modality => outputs.includes(modality))) return false;
+  for (const field of category.requiredZeroPriceFields) {
+    if (!Object.prototype.hasOwnProperty.call(model.pricing || {}, field) || Number(model.pricing[field]) !== 0) return false;
+  }
+  for (const field of category.optionalZeroPriceFields) {
+    if (Object.prototype.hasOwnProperty.call(model.pricing || {}, field) && Number(model.pricing[field]) !== 0) return false;
+  }
+  return true;
+}
+
+async function getProviderModels() {
   const request = makeRequest(OPENROUTER_MODELS);
   const response = await request.loadJSON();
   if (!response || !Array.isArray(response.data)) throw new Error("OpenRouter catalog unavailable.");
-  return response.data.filter(model => {
-    const prompt = Number(model.pricing?.prompt);
-    const completion = Number(model.pricing?.completion);
-    const textIn = model.architecture?.input_modalities?.includes("text");
-    const textOut = model.architecture?.output_modalities?.includes("text");
-    return prompt === 0 && completion === 0 && textIn && textOut && model.id !== "openrouter/free";
-  });
+  return response.data;
 }
 
 async function loadPicks(category) {
-  const [rows, freeModels] = await Promise.all([
+  const [rows, allProviderModels] = await Promise.all([
     findCategoryRows(category.dataConfig, category.arenaCategory),
-    getFreeTextModels(),
+    getProviderModels(),
   ]);
   const ranked = rows.sort((a, b) => Number(a.rank) - Number(b.rank));
   const leaders = ranked.slice(0, 2);
   const leaderNames = new Set(leaders.map(row => normalizedName(row.model_name)));
+  const freeModels = allProviderModels.filter(model => isZeroPriceForCategory(model, category));
   const freeByName = new Map(freeModels.map(model => [normalizedName(model.name), model]));
   let freePick = null;
   for (const row of ranked) {
@@ -206,7 +303,6 @@ function buildWidget(category, picks, errorMessage) {
       slot: `0${index + 1}`,
       name: row.model_name,
       rank: Number(row.rank),
-      score: row.rating ?? row.score,
       free: false,
     })),
   ];
@@ -215,11 +311,10 @@ function buildWidget(category, picks, errorMessage) {
       slot: "03",
       name: picks.freePick.row.model_name,
       rank: Number(picks.freePick.row.rank),
-      score: picks.freePick.row.rating ?? picks.freePick.row.score,
       free: true,
     });
   } else {
-    lines.push({ slot: "03", name: "No verified free match", rank: null, score: null, free: true });
+    lines.push({ slot: "03", name: "No verified free match", rank: null, free: true });
   }
 
   for (const line of lines) {
@@ -240,8 +335,7 @@ function buildWidget(category, picks, errorMessage) {
     name.lineLimit = 1;
     name.minimumScaleFactor = 0.68;
     row.addSpacer(4);
-    const scoreText = line.rank === null ? "—" : line.free ? `#${line.rank}` : `#${line.rank}`;
-    const score = row.addText(scoreText);
+    const score = row.addText(line.rank === null ? "—" : `#${line.rank}`);
     score.font = Font.mediumSystemFont(8);
     score.textColor = line.free ? palette.green : palette.muted;
     score.lineLimit = 1;
@@ -259,7 +353,7 @@ function buildWidget(category, picks, errorMessage) {
 }
 
 const parameter = (args.widgetParameter || "writing").trim().toLowerCase();
-const category = CATEGORIES[parameter] || CATEGORIES.writing;
+const category = resolveCategory(parameter);
 let widget;
 try {
   const picks = await loadPicks(category);

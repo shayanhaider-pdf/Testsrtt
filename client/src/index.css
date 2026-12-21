@@ -70,11 +70,27 @@ a { color: inherit; }
 .intro h1 { margin: 13px 0 9px; font-size: clamp(42px, 12vw, 57px); line-height: .96; font-weight: 790; letter-spacing: -.065em; color: #202a3b; }
 .intro h1 span { color: #879953; }
 .intro p { max-width: 345px; margin: 0; color: #777e81; font-size: 14px; line-height: 1.5; letter-spacing: -.01em; }
-.category-switcher { display: flex; gap: 8px; padding: 4px 0 23px; overflow-x: auto; scrollbar-width: none; }
-.category-switcher::-webkit-scrollbar { display: none; }
-.category-chip { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 7px; min-height: 39px; padding: 0 12px; border: 1px solid #e2e1d7; border-radius: 999px; color: #69747c; background: rgba(255,255,255,.45); font-size: 12px; font-weight: 640; transition: color .18s ease, background .18s ease, border-color .18s ease, transform .18s ease; }
-.category-chip:active { transform: scale(.97); }
-.category-chip.is-selected { border-color: #1f2939; color: #f9f8f1; background: #202a3b; box-shadow: 0 3px 8px rgba(28,39,55,.11); }
+.category-picker { position: relative; z-index: 2; margin: 0 0 23px; }
+.category-current { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 12px; min-height: 66px; padding: 10px 14px; border: 1px solid #e2e1d7; border-radius: 16px; color: #202a3b; background: rgba(255,255,255,.62); text-align: left; box-shadow: 0 2px 8px rgba(30,38,53,.025); }
+.category-current-copy { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
+.category-current-kicker { color: #8b917f; font-size: 8px; font-weight: 780; letter-spacing: .11em; }
+.category-current strong { overflow: hidden; font-size: 14px; font-weight: 760; text-overflow: ellipsis; white-space: nowrap; }
+.category-current-section { overflow: hidden; color: #8a908b; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.category-chevron { flex: 0 0 auto; color: #8a9274; transition: transform .18s ease; }
+.category-chevron.is-open { transform: rotate(180deg); }
+.category-menu { margin-top: 8px; padding: 10px; border: 1px solid #e4e3d9; border-radius: 17px; background: #fffefa; box-shadow: 0 8px 24px rgba(30,38,53,.08); }
+.category-search { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 11px; border: 1px solid #e7e6dd; border-radius: 11px; color: #8a9274; background: #f8f8f2; }
+.category-search input { width: 100%; min-width: 0; border: 0; outline: 0; color: #263246; background: transparent; font: inherit; font-size: 12px; }
+.category-search input::placeholder { color: #a1a49b; }
+.category-menu-list { max-height: 330px; margin-top: 7px; overflow-y: auto; overscroll-behavior: contain; scrollbar-color: #d7dcc8 transparent; scrollbar-width: thin; }
+.category-group { padding: 7px 0 4px; }
+.category-group h3 { margin: 0; padding: 5px 8px 4px; color: #8a9274; font-size: 9px; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; }
+.category-option { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; padding: 6px 9px; border: 0; border-radius: 9px; color: #4b5662; background: transparent; text-align: left; font-size: 12px; }
+.category-option:hover, .category-option.is-selected { color: #263246; background: #eef2e2; }
+.category-option.is-selected { font-weight: 740; }
+.category-option small { max-width: 46%; overflow: hidden; color: #9a9f94; font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
+.category-empty { padding: 12px 8px; color: #898e8d; font-size: 11px; }
+.category-menu-foot { padding: 7px 7px 1px; color: #a1a49b; font-size: 9px; }
 .leaderboard-section { animation: arrive .28s ease both; }
 @keyframes arrive { from { opacity: .7; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
 .section-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin: 0 2px 13px; }
@@ -144,8 +160,10 @@ a { color: inherit; }
 }
 @media (max-width: 375px) {
   .arena-app { padding-left: 15px; padding-right: 15px; }
-  .category-switcher { gap: 6px; }
-  .category-chip { min-height: 37px; padding: 0 10px; gap: 6px; font-size: 11px; }
+  .category-current { min-height: 61px; }
+  .category-menu { padding: 8px; }
+  .category-option { min-height: 38px; }
+  .category-option small { max-width: 39%; }
   .model-card { gap: 8px; padding-right: 10px; }
   .model-monogram { width: 34px; height: 34px; flex-basis: 34px; }
   .model-copy h3 { font-size: 12px; }

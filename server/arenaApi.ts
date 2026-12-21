@@ -4,7 +4,7 @@ import { getArenaCategoryData, isCategoryKey } from "./arenaData";
 export async function arenaCategoryHandler(req: Request, res: Response) {
   const category = req.params.category;
   if (!isCategoryKey(category)) {
-    res.status(400).json({ error: "Unknown category. Choose writing, webdev, code, or reasoning." });
+    res.status(400).json({ error: "Unknown Arena category. Choose a category from the Arena Picks selector." });
     return;
   }
 

@@ -3,38 +3,24 @@ import {
   ArrowDownToLine,
   ArrowUpRight,
   BookOpen,
-  BrainCircuit,
   Check,
   ChevronDown,
   CircleAlert,
-  Code2,
   LoaderCircle,
-  PanelsTopLeft,
-  PenLine,
   RefreshCw,
+  Search,
   Sparkles,
 } from "lucide-react";
+import { ARENA_CATEGORIES, type ArenaCategoryDefinition } from "../../../shared/arenaCategories";
 import type { ArenaCategoryResponse, CategoryKey } from "../../../server/arenaData";
 
-type Category = {
-  id: CategoryKey;
-  name: string;
-  icon: typeof PenLine;
-};
-
-const categories: Category[] = [
-  { id: "writing", name: "Writing", icon: PenLine },
-  { id: "webdev", name: "Web dev", icon: PanelsTopLeft },
-  { id: "code", name: "Code", icon: Code2 },
-  { id: "reasoning", name: "Reasoning", icon: BrainCircuit },
-];
-
+const categories = ARENA_CATEGORIES;
 const STORAGE_KEY = "arena-picks-category";
 
 function getStoredCategory(): CategoryKey {
   try {
     const value = window.localStorage.getItem(STORAGE_KEY);
-    if (categories.some((category) => category.id === value)) return value as CategoryKey;
+    if (value && categories.some((category) => category.id === value)) return value;
   } catch {
     // Private browsing can disable localStorage; the app still works without it.
   }
@@ -66,22 +52,46 @@ function getAcronym(name: string) {
   return words.slice(0, 2).map((word) => word[0]).join("").toUpperCase();
 }
 
+function groupCategories(items: ArenaCategoryDefinition[]) {
+  const groups = new Map<string, ArenaCategoryDefinition[]>();
+  for (const item of items) {
+    const group = groups.get(item.section) ?? [];
+    group.push(item);
+    groups.set(item.section, group);
+  }
+  return [...groups.entries()];
+}
+
 export default function Home() {
   const [selected, setSelected] = useState<CategoryKey>(getStoredCategory);
   const [dataByCategory, setDataByCategory] = useState<Partial<Record<CategoryKey, ArenaCategoryResponse>>>({});
   const [errorByCategory, setErrorByCategory] = useState<Partial<Record<CategoryKey, string>>>({});
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [categoryQuery, setCategoryQuery] = useState("");
   const currentData = dataByCategory[selected];
   const currentError = errorByCategory[selected];
-  const selectedCategory = useMemo(() => categories.find((item) => item.id === selected) ?? categories[0], [selected]);
+  const selectedCategory = useMemo(
+    () => categories.find((item) => item.id === selected) ?? categories[0],
+    [selected],
+  );
+
+  const filteredCategories = useMemo(() => {
+    const query = categoryQuery.trim().toLocaleLowerCase();
+    if (!query) return categories;
+    return categories.filter((category) =>
+      `${category.label} ${category.section} ${category.widgetParameter}`.toLocaleLowerCase().includes(query),
+    );
+  }, [categoryQuery]);
+  const groupedCategories = useMemo(() => groupCategories(filteredCategories), [filteredCategories]);
 
   const loadCategory = useCallback(async (category: CategoryKey, refresh = false) => {
     if (refresh) setRefreshing(true);
     else setLoading(true);
     setErrorByCategory((prev) => ({ ...prev, [category]: undefined }));
     try {
-      const url = `/api/arena/${category}${refresh ? "?refresh=1" : ""}`;
+      const url = `/api/arena/${encodeURIComponent(category)}${refresh ? "?refresh=1" : ""}`;
       const response = await fetch(url, { headers: { Accept: "application/json" } });
       const payload = await response.json();
       if (!response.ok) {
@@ -108,6 +118,11 @@ export default function Home() {
 
   const refresh = () => void loadCategory(selected, true);
   const showLoading = loading && !currentData;
+  const chooseCategory = (category: ArenaCategoryDefinition) => {
+    setSelected(category.id);
+    setPickerOpen(false);
+    setCategoryQuery("");
+  };
 
   return (
     <div className="arena-app">
@@ -126,30 +141,70 @@ export default function Home() {
         <section className="intro">
           <div className="eyebrow"><span className="eyebrow-mark" /> ARENA MODEL PICKS</div>
           <h1>Good models.<br /><span>One free.</span></h1>
-          <p>Two Arena leaders, plus the strongest model you can try at zero token cost.</p>
+          <p>Explore Arena boards and categories. Two leaders, plus a matching model verified at zero cost.</p>
         </section>
 
-        <nav className="category-switcher" aria-label="Choose a model category">
-          {categories.map(({ id, name, icon: Icon }) => (
-            <button
-              className={`category-chip ${selected === id ? "is-selected" : ""}`}
-              key={id}
-              type="button"
-              aria-pressed={selected === id}
-              onClick={() => setSelected(id)}
-            >
-              <Icon size={15} strokeWidth={1.9} />
-              <span>{name}</span>
-            </button>
-          ))}
-        </nav>
+        <section className="category-picker" aria-label="Choose an Arena category">
+          <button
+            className="category-current"
+            type="button"
+            aria-expanded={pickerOpen}
+            aria-controls="category-menu"
+            onClick={() => setPickerOpen((open) => !open)}
+          >
+            <span className="category-current-copy">
+              <span className="category-current-kicker">ARENA CATEGORY</span>
+              <strong>{selectedCategory.label}</strong>
+              <span className="category-current-section">{selectedCategory.section}</span>
+            </span>
+            <ChevronDown className={pickerOpen ? "category-chevron is-open" : "category-chevron"} size={18} />
+          </button>
+
+          {pickerOpen && (
+            <div className="category-menu" id="category-menu">
+              <label className="category-search">
+                <Search size={16} aria-hidden="true" />
+                <input
+                  autoFocus
+                  type="search"
+                  value={categoryQuery}
+                  onChange={(event) => setCategoryQuery(event.target.value)}
+                  placeholder="Search Arena boards and categories"
+                  aria-label="Search Arena categories"
+                />
+              </label>
+              <div className="category-menu-list" role="listbox" aria-label="Arena categories">
+                {groupedCategories.map(([section, items]) => (
+                  <section className="category-group" key={section}>
+                    <h3>{section}</h3>
+                    {items.map((category) => (
+                      <button
+                        className={selected === category.id ? "category-option is-selected" : "category-option"}
+                        key={category.id}
+                        type="button"
+                        role="option"
+                        aria-selected={selected === category.id}
+                        onClick={() => chooseCategory(category)}
+                      >
+                        <span>{category.label}</span>
+                        <small>{category.widgetParameter}</small>
+                      </button>
+                    ))}
+                  </section>
+                ))}
+                {filteredCategories.length === 0 && <p className="category-empty">No matching Arena category.</p>}
+              </div>
+              <div className="category-menu-foot">{categories.length} available categories · rankings from Arena’s current dataset</div>
+            </div>
+          )}
+        </section>
 
         <section className="leaderboard-section" aria-live="polite">
           <div className="section-heading">
             <div>
-              <div className="section-kicker">YOUR CATEGORY</div>
-              <h2>{selectedCategory.name}</h2>
-              <p>{currentData?.description ?? "Rankings from real Arena votes, with a free option checked separately."}</p>
+              <div className="section-kicker">{selectedCategory.section}</div>
+              <h2>{selectedCategory.label}</h2>
+              <p>{currentData?.description ?? selectedCategory.description}</p>
             </div>
             <div className="source-pill"><span className="source-dot" /> LIVE SOURCE</div>
           </div>
@@ -193,7 +248,7 @@ export default function Home() {
                     <div className="model-copy">
                       <div className="model-brow free-brow"><span><Check size={11} strokeWidth={3} /> FREE PICK</span><span>ARENA #{currentData.freePick.rank}</span></div>
                       <h3>{currentData.freePick.name}</h3>
-                      <span className="model-meta">$0 tokens via OpenRouter · limits may apply</span>
+                      <span className="model-meta">Verified $0 route on OpenRouter · limits may apply</span>
                     </div>
                     <div className="score-block"><span>SCORE</span><strong>{formatScore(currentData.freePick.score)}</strong></div>
                     <ArrowUpRight className="card-arrow" size={15} />
@@ -205,7 +260,7 @@ export default function Home() {
                     <div className="model-copy">
                       <div className="model-brow free-brow">FREE PICK · VERIFYING</div>
                       <h3>No verified free match yet</h3>
-                      <span className="model-meta">No model with a confirmed $0 text price was found. A paid model is never used as a substitute.</span>
+                      <span className="model-meta">No matching model with confirmed zero cost and the required task modalities was found. A paid or incompatible model is never used as a substitute.</span>
                     </div>
                   </div>
                 )}
@@ -215,7 +270,7 @@ export default function Home() {
                 <div className="source-icon"><BookOpen size={16} /></div>
                 <div className="source-copy">
                   <span>{currentData.sourceLabel} <span className="source-separator">·</span> Snapshot {formatDate(currentData.snapshotDate)}</span>
-                  <small>Checked at {formatTime(currentData.checkedAt)} · Free prices checked separately</small>
+                  <small>Checked at {formatTime(currentData.checkedAt)} · Free route checked separately</small>
                 </div>
                 <a href={currentData.leaderboardUrl} target="_blank" rel="noreferrer" aria-label="Open the official Arena leaderboard"><ArrowUpRight size={16} /></a>
               </div>
@@ -227,12 +282,12 @@ export default function Home() {
 
         <section className="truth-note">
           <span className="truth-icon"><Check size={13} /></span>
-          <p><strong>Free is checked independently.</strong> A zero-priced OpenRouter text route is verified against its live catalog; availability and rate limits can change.</p>
+          <p><strong>The free slot stays strict.</strong> A model must match the Arena name, cost $0 for prompt/completion, and support that category’s input/output types. If a required modality price can’t be verified as free, the slot stays unavailable.</p>
         </section>
 
         <details className="install-help">
           <summary><span className="install-icon"><ArrowDownToLine size={16} /></span><span>Add to your iPhone Home Screen</span><ChevronDown className="install-chevron" size={15} /></summary>
-          <div className="install-steps">In Safari, tap <strong>Share</strong>, then <strong>Add to Home Screen</strong> for the switchable app. For a live Home Screen widget card, use the companion Scriptable script; iOS does not create native widgets directly from web pages.</div>
+          <div className="install-steps">In Safari, tap <strong>Share</strong>, then <strong>Add to Home Screen</strong> for the switchable app. For a live Home Screen widget card, use the companion Scriptable script; iOS does not create native widgets directly from web pages. For the selected category, set the Scriptable widget parameter to <code>{selectedCategory.widgetParameter}</code>.</div>
         </details>
 
         <footer className="app-footer">
