@@ -1,0 +1,27 @@
+{
+  "id": "./",
+  "name": "Arena Picks",
+  "short_name": "Arena Picks",
+  "description": "Arena's top models by category, with a separately verified free pick.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait",
+  "background_color": "#f4f3ec",
+  "theme_color": "#f4f3ec",
+  "icons": [
+    {
+      "src": "./icons/picks-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/picks-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
